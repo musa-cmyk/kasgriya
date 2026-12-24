@@ -38,31 +38,10 @@ class KasDuaHpTest {
     private lateinit var ayah: Hp
     private lateinit var ibu: Hp
 
-    inner class Hp(val nama: String) {
-        val app: FirebaseApp = FirebaseApp.initializeApp(ctx, FirebaseOptions.Builder().setProjectId("demo-kas").setApplicationId("1:1:android:$nama$acak").setApiKey("tiruan").build(), "$nama$acak")
-        val layanan = Layanan(ctx, app)
-        val akun = AkunRepo(layanan)
-        val keluarga = KeluargaRepo(layanan)
-        lateinit var kas: KasRepo
-        suspend fun masuk() = akun.daftar(nama, "$nama-$acak@contoh.test", "rahasia-123").getOrThrow()
-        suspend fun aktif() = withTimeout(20_000) { keluarga.status.first { it is Status.Aktif } as Status.Aktif }
-        suspend fun buka(mundur: Duration = Duration.ofMinutes(10)) { val s = aktif(); kas = KasRepo(layanan, s.kid, s.uid, mundur) }
-        suspend fun tunggu(syarat: (List<Transaksi>) -> Boolean) = withTimeout(30_000) { kas.transaksi().first(syarat) }
-        suspend fun offline() = layanan.db.disableNetwork().await()
-        suspend fun online() = layanan.db.enableNetwork().await()
-    }
-
-    private fun beriIzin(uid: String) {
-        val k = URL("http://10.0.2.2:8080/v1/projects/demo-kas/databases/(default)/documents/izin?documentId=$uid").openConnection() as HttpURLConnection
-        k.requestMethod = "POST"; k.setRequestProperty("Authorization", "Bearer owner"); k.setRequestProperty("Content-Type", "application/json"); k.doOutput = true
-        k.outputStream.use { it.write("""{"fields":{"nama":{"stringValue":"uji"}}}""".toByteArray()) }
-        assertEquals(200, k.responseCode)
-    }
-
     private fun belanja(nominal: Long, catatan: String = "") = IsiTransaksi(Jenis.KELUAR, nominal, "tunai", null, "Belanja dapur", catatan, LocalDate.of(2026, 12, 25))
 
     @Before fun siapkan() = runBlocking {
-        ayah = Hp("ayah"); ibu = Hp("ibu")
+        ayah = Hp(ctx, "ayah", acak); ibu = Hp(ctx, "ibu", acak)
         ayah.masuk(); ibu.masuk()
         beriIzin(ayah.layanan.auth.uid!!)
         ayah.keluarga.buat("Keluarga Contoh").getOrThrow(); ayah.buka()

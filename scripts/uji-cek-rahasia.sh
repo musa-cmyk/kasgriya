@@ -16,7 +16,10 @@ a35="$(printf 'a%.0s' $(seq 35))"
 uji "berkas bersih" contoh.txt 'val nama = "Kasgriya"' 0
 uji "kunci Google di kode" contoh.txt "AIza$a35" 1
 uji "kunci Firebase di APK" contoh.txt "AIza$a35" 0 --apk
-uji "kunci privat di APK" contoh.txt "-----BEGIN PRIVATE"" KEY-----" 1 --apk
+uji "kunci privat di kode" contoh.txt "-----BEGIN PRIVATE"" KEY-----" 1
+uji "kepala PEM milik pustaka di APK" contoh.txt "-----BEGIN PRIVATE"" KEY-----" 0 --apk
+uji "kunci privat berisi di APK" contoh.txt "-----BEGIN PRIVATE"" KEY-----
+MII$a35$a35" 1 --apk
 uji "konfigurasi Firebase" google-services.json '{"project_info":1}' 1
 uji "kunci tanda tangan" kasgriya.p12 'biner' 1
 exit $gagal

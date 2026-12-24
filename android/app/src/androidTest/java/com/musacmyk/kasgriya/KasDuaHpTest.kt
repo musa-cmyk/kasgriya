@@ -117,6 +117,16 @@ class KasDuaHpTest {
         assertEquals(terlihat.toString(), 1, sejakAktif.size)
     }
 
+    @Test fun langsung_mencatat_setelah_membuat_keluarga() = runBlocking {
+        repeat(6) { n ->
+            val hp = Hp(ctx, "baru$n", acak); hp.masuk(); beriIzin(hp.layanan.auth.uid!!)
+            val membuat = launch(Dispatchers.Default) { hp.keluarga.buat("Keluarga $n").getOrThrow() }
+            hp.buka(); hp.kas.buat(belanja(1_000))
+            assertEquals("percobaan $n", 1, hp.tunggu { l -> l.size == 1 && l.all { it.terkirim } }.size)
+            membuat.join(); hp.kas.tutup()
+        }
+    }
+
     @Test fun ganti_akun_membersihkan_data() = runBlocking {
         ayah.kas.buat(belanja(5_000)); ibu.tunggu { it.size == 1 }
         ibu.kas.tutup(); ibu.akun.keluar()

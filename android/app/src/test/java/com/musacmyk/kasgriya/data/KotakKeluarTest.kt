@@ -9,10 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
-@RunWith(RobolectricTestRunner::class)
 class KotakKeluarTest {
     @get:Rule val folder = TemporaryFolder()
     private val berkas get() = File(folder.root, "kotak.json")

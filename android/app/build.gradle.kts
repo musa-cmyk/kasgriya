@@ -45,9 +45,6 @@ android {
         compose = true
         buildConfig = true
     }
-    testOptions {
-        unitTests.isIncludeAndroidResources = true
-    }
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -70,8 +67,7 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.16.1")
-    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("org.json:json:20240303") // versi JVM dari org.json bawaan Android
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

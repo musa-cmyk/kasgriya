@@ -1,6 +1,7 @@
 package com.musacmyk.kasgriya
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.musacmyk.kasgriya.uang.IsiTransaksi
@@ -40,7 +42,7 @@ class AlurLayarTest {
     }
     private fun tunggu(teks: String) = try { r.waitUntilAtLeastOneExists(hasText(teks, substring = true), 30_000) } catch (e: Throwable) { potret("GAGAL"); throw e }
     private fun ketuk(teks: String) { tunggu(teks); r.onAllNodesWithText(teks).onFirst().let { n -> runCatching { n.performScrollTo() }; n.performClick() } }
-    private fun isi(label: String, teks: String) = r.onNode(hasText(label) and hasSetTextAction()).performTextInput(teks)
+    private fun isi(label: String, teks: String) = r.onNode(hasText(label) and hasSetTextAction()).performTextInput(teks).also { r.waitForIdle(); Thread.sleep(500) } // papan ketik selesai bergerak
 
     @Test fun suami_mencatat_istri_melihat() {
         tunggu("Belum punya akun"); potret("masuk")
@@ -52,7 +54,11 @@ class AlurLayarTest {
 
         ketuk("Isi saldo awal"); isi("Tunai", "500000"); isi("Bank", "3000000"); ketuk("Simpan")
         tunggu("Rp3.500.000")
-        ketuk("Catat"); isi("Jumlah", "85000"); ketuk("Belanja dapur"); potret("catat"); ketuk("Simpan")
+        ketuk("Catat"); isi("Jumlah", "85000"); ketuk("Belanja dapur")
+        // Pindah aplikasi sebentar, misalnya mengecek m-banking: isian harus tetap ada.
+        r.activityRule.scenario.moveToState(Lifecycle.State.CREATED); Thread.sleep(1_500); r.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); Thread.sleep(1_500)
+        tunggu("Simpan"); r.onNode(hasText("Jumlah") and hasSetTextAction()).assertTextContains("85.000")
+        potret("catat"); ketuk("Simpan")
         tunggu("Rp3.415.000")
 
         val ibu = Hp(alat.targetContext, "Ani", acak)

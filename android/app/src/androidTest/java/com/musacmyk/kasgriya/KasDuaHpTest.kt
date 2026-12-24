@@ -19,7 +19,10 @@ import java.net.URL
 import java.time.Duration
 import java.time.LocalDate
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -103,6 +106,15 @@ class KasDuaHpTest {
         ibu.online()
         assertEquals(120, ibu.tunggu { l -> l.any { it.isi.nominal == 999L } }.size)
         assertTrue("diterima ${ibu.kas.diterimaServer}", ibu.kas.diterimaServer in 1..3)
+    }
+
+    @Test fun status_tidak_berkedip_saat_sinyal_naik_turun() = runBlocking {
+        val terlihat = java.util.Collections.synchronizedList(mutableListOf<Status>())
+        val pantau = launch(Dispatchers.Default) { ayah.keluarga.status.collect { terlihat += it } }
+        repeat(3) { ayah.offline(); delay(700); ayah.online(); delay(1_500) }
+        pantau.cancel()
+        val sejakAktif = terlihat.dropWhile { it !is Status.Aktif }
+        assertEquals(terlihat.toString(), 1, sejakAktif.size)
     }
 
     @Test fun ganti_akun_membersihkan_data() = runBlocking {

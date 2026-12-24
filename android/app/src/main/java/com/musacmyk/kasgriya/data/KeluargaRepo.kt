@@ -84,7 +84,10 @@ class KeluargaRepo(private val l: Layanan) {
             pengguna(u).pantau().map { d -> d.getString("keluargaId").let { Bacaan(it, it != null || !d.metadata.isFromCache) } }.distinctUntilChanged().flatMapLatest { p ->
                 val kid = p.nilai
                 if (kid == null) izin.map { Masukan(u, p, izin = it) } else combine(
-                    keluarga(kid).collection("anggota").document(u).pantau().map { Bacaan(peran(it), !it.metadata.isFromCache) }.awalKosong(),
+                    keluarga(kid).collection("anggota").document(u).pantau().map { d ->
+                        // Tanpa waktu dari server, keanggotaan ini baru ada di HP; membaca kas sekarang akan ditolak.
+                        if (d.exists() && d.getTimestamp("bergabung") == null) Bacaan(null, false) else Bacaan(peran(d), !d.metadata.isFromCache)
+                    }.awalKosong(),
                     keluarga(kid).collection("permohonan").document(u).pantau().map { ada(it) }.awalKosong(), izin,
                 ) { a, m, i -> Masukan(u, p, a, m, i, l.simpanan.getString(PERNAH_AKTIF, null)) }
             }

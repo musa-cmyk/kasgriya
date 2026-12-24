@@ -18,8 +18,11 @@ import com.google.firebase.firestore.Source
 import java.io.File
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -81,12 +84,16 @@ suspend fun <T> butuhServer(ditolak: String = "Kamu tidak punya izin untuk ini."
 
 suspend fun DocumentReference.dariServer(): DocumentSnapshot = get(Source.SERVER).await()
 
+/** Pembacaan yang diputus server (kuota, gangguan) dicoba lagi, supaya layar tidak diam-diam berhenti diperbarui. */
+private fun <T> Flow<T>.sambungLagi(): Flow<T> = retryWhen { e, n -> (e is FirebaseFirestoreException).also { if (it) delay(minOf(2_000L * (n + 1), 30_000L)) } }
+    .catch { if (it !is IllegalStateException) throw it } // sambungan sudah ditutup karena keluar akun
+
 fun DocumentReference.pantau(): Flow<DocumentSnapshot> = callbackFlow {
-    val p = addSnapshotListener(MetadataChanges.INCLUDE) { s, galat -> if (galat != null) close() else if (s != null) trySend(s) }
+    val p = addSnapshotListener(MetadataChanges.INCLUDE) { s, galat -> if (galat != null) close(galat) else if (s != null) trySend(s) }
     awaitClose { p.remove() }
-}
+}.sambungLagi()
 
 fun Query.pantau(pilihan: SnapshotListenOptions = SnapshotListenOptions.Builder().setMetadataChanges(MetadataChanges.INCLUDE).build()): Flow<QuerySnapshot> = callbackFlow {
-    val p = addSnapshotListener(pilihan) { s, galat -> if (galat != null) close() else if (s != null) trySend(s) }
+    val p = addSnapshotListener(pilihan) { s, galat -> if (galat != null) close(galat) else if (s != null) trySend(s) }
     awaitClose { p.remove() }
-}
+}.sambungLagi()

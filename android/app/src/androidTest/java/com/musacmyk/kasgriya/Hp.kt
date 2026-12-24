@@ -32,9 +32,12 @@ class Hp(ctx: Context, val nama: String, private val acak: String) {
     suspend fun online() = layanan.db.enableNetwork().await()
 }
 
-fun beriIzin(uid: String) {
-    val k = URL("http://10.0.2.2:8080/v1/projects/demo-kas/databases/(default)/documents/izin?documentId=$uid").openConnection() as HttpURLConnection
+fun beriIzin(uid: String) = tanam("izin", uid, """{"fields":{"nama":{"stringValue":"uji"}}}""")
+
+/** Menulis langsung ke emulator sebagai pemilik proyek, seperti lewat Firebase Console. */
+fun tanam(koleksi: String, id: String, isi: String) {
+    val k = URL("http://10.0.2.2:8080/v1/projects/demo-kas/databases/(default)/documents/$koleksi?documentId=$id").openConnection() as HttpURLConnection
     k.requestMethod = "POST"; k.setRequestProperty("Authorization", "Bearer owner"); k.setRequestProperty("Content-Type", "application/json"); k.doOutput = true
-    k.outputStream.use { it.write("""{"fields":{"nama":{"stringValue":"uji"}}}""".toByteArray()) }
+    k.outputStream.use { it.write(isi.toByteArray()) }
     assertEquals(200, k.responseCode)
 }

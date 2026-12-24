@@ -21,7 +21,11 @@ import com.musacmyk.kasgriya.uang.Jenis
 import java.io.FileInputStream
 import java.time.LocalDate
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -85,8 +89,36 @@ class AlurLayarTest {
         tunggu("Rp3.375.000"); ketuk("Semua"); tunggu("Pencatat"); potret("riwayat")
         r.onNodeWithContentDescription("Kembali").performClick(); r.onNodeWithContentDescription("Pengaturan").performClick(); tunggu("Keluar akun"); potret("pengaturan")
         ketuk("Keluar akun"); tunggu("tetap ada di server"); ketuk("Keluar"); tunggu("Belum punya akun")
+        // Masuk lagi tanpa menutup aplikasi: semua data harus terunduh kembali.
+        isi("Email", "budi-$acak@contoh.test"); isi("Kata sandi", "rahasia-123"); r.onAllNodesWithText("Masuk")[1].performClick()
+        tunggu("Rp3.375.000")
         ibu.kas.tutup()
     }
+
+    @Test fun istri_ditolak_dikeluarkan_lalu_bergabung_lagi() {
+        val ayah = Hp(alat.targetContext, "Budi", acak)
+        val aplikasi = alat.targetContext.applicationContext as Aplikasi
+        fun kode() = runBlocking { ayah.keluarga.buatKode().getOrThrow() }
+        fun setujui() = runBlocking { ayah.keluarga.setujui(withTimeout(20_000) { ayah.keluarga.permohonan().first { it.isNotEmpty() } }.single()).getOrThrow() }
+        runBlocking { ayah.masuk(); beriIzin(ayah.layanan.auth.uid!!); ayah.keluarga.buat("Keluarga Budi").getOrThrow(); ayah.buka(); ayah.kas.buat(IsiTransaksi(Jenis.MASUK, 70_000, "tunai", null, "Gaji", "", LocalDate.now())) }
+        val lama = "K" + acak.uppercase().map { if (it in "01") 'Z' else it }.joinToString("").take(7)
+        tanam("undangan", lama, """{"fields":{"keluargaId":{"stringValue":"${runBlocking { ayah.aktif().kid }}"},"dibuatOleh":{"stringValue":"x"},"dibuat":{"timestampValue":"2026-01-01T00:00:00Z"}}}""")
+
+        ketuk("Belum punya akun"); isi("Nama", "Ani"); isi("Email", "ani-$acak@contoh.test"); isi("Kata sandi", "rahasia-123"); ketuk("Daftar")
+        tunggu("Kode undangan"); isi("Kode undangan", lama); ketuk("Gabung")
+        tunggu("Kode ini sudah kedaluwarsa"); potret("kode-lama")
+        r.onNode(hasText("Kode undangan") and hasSetTextAction()).performTextReplacement(kode()); ketuk("Gabung")
+        tunggu("Menunggu persetujuan"); setujui(); tunggu("Rp70.000")
+
+        runBlocking { ayah.keluarga.keluarkan(aplikasi.layanan.auth.uid!!).getOrThrow() }
+        tunggu("Kamu tidak lagi terhubung"); potret("dikeluarkan"); ketuk("Hapus data dan lanjutkan"); tunggu("Gabung keluarga")
+        r.waitUntil(10_000) { !aplikasi.layanan.simpanan.contains("pernahAktif") }
+        assertEquals(0, runBlocking { aplikasi.layanan.db.collectionGroup("transaksi").get(com.google.firebase.firestore.Source.CACHE).await() }.size())
+        isi("Kode undangan", kode()); ketuk("Gabung"); tunggu("Menunggu persetujuan"); setujui(); tunggu("Rp70.000")
+        ayah.kas.tutup()
+    }
+
+    @After fun bersih() = runBlocking { (alat.targetContext.applicationContext as Aplikasi).akun.keluar() }
 
     private fun hasText(pola: Regex) = androidx.compose.ui.test.SemanticsMatcher("cocok $pola") { n ->
         n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.any { pola.matches(it.text) }

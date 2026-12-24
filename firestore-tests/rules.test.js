@@ -231,7 +231,7 @@ describe("kas", () => {
     await assertFails(buat("ayah", "t1", "r1", isi({ dompetId: "tidakada" })));
     await assertFails(buat("ayah", "t1", "r1", isi({ kategori: null })));
     await assertFails(buat("ayah", "t1", "r1", isi({ jenis: "BONUS" })));
-    await assertFails(buat("ayah", "t1", "r1", isi({ tanggal: "25/12/2026" })));
+    for (const tanggal of ["25/12/2026", "2026-13-01", "2026-00-10", "2026-12-32", "2026-12-00"]) await assertFails(buat("ayah", "t1", "r1", isi({ tanggal })));
     await assertSucceeds(buat("ayah", "t1", "r1", isi({ ...pindah, dompetTujuanId: "bank" })));
     await assertSucceeds(buat("ayah", "t2", "r2", isi({ jenis: "SALDO_AWAL", kategori: null })));
   });

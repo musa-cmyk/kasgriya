@@ -88,6 +88,14 @@ class AlurLayarTest {
         ibu.kas.tutup()
     }
 
+    @Test fun u0() = suami_mencatat_istri_melihat()
+    @Test fun u1() = suami_mencatat_istri_melihat()
+    @Test fun u2() = suami_mencatat_istri_melihat()
+    @Test fun u3() = suami_mencatat_istri_melihat()
+    @Test fun u4() = suami_mencatat_istri_melihat()
+
+    @org.junit.After fun bersih() = runBlocking { (alat.targetContext.applicationContext as Aplikasi).akun.keluar() }
+
     private fun hasText(pola: Regex) = androidx.compose.ui.test.SemanticsMatcher("cocok $pola") { n ->
         n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.any { pola.matches(it.text) }
     }

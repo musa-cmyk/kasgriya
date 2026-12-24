@@ -80,7 +80,8 @@ class KeluargaRepo(private val l: Layanan) {
     val status: Flow<Status> = combine(akun, muatUlang) { a, _ -> a }.flatMapLatest { u ->
         if (u == null) flowOf(Masukan(null)) else {
             val izin = l.db.collection("izin").document(u).pantau().map { ada(it) }.awalKosong()
-            pengguna(u).pantau().map { Bacaan(it.getString("keluargaId"), !it.metadata.isFromCache) }.distinctUntilChanged().flatMapLatest { p ->
+            // Kid yang sudah diketahui tidak dibaca ulang saat sinyal naik-turun; kalau dibaca ulang, layar terbangun lagi dan isian hilang.
+            pengguna(u).pantau().map { d -> d.getString("keluargaId").let { Bacaan(it, it != null || !d.metadata.isFromCache) } }.distinctUntilChanged().flatMapLatest { p ->
                 val kid = p.nilai
                 if (kid == null) izin.map { Masukan(u, p, izin = it) } else combine(
                     keluarga(kid).collection("anggota").document(u).pantau().map { Bacaan(peran(it), !it.metadata.isFromCache) }.awalKosong(),

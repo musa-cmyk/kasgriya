@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
             KasgriyaTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Surface(Modifier.safeDrawingPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
-                        val status by a.keluarga.status.collectAsStateWithLifecycle(Status.Memuat)
+                        val status by a.status.collectAsStateWithLifecycle()
                         when (val s = status) {
                             Status.Memuat -> LayarMemuat()
                             Status.BelumMasuk -> LayarMasuk(a.akun)

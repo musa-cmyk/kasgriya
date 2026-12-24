@@ -1,0 +1,31 @@
+name: Uji aturan server
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+    paths: [ firestore.rules, firebase.json, "firestore-tests/**", .github/workflows/aturan.yml ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aturan:
+    name: Hak akses Firestore (emulator)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firestore-tests
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firestore-tests/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test

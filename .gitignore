@@ -1,0 +1,17 @@
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+android/captures/
+.DS_Store
+
+*.p12
+*.jks
+*.keystore
+
+**/google-services.json
+firestore-tests/node_modules/
+*.log
+.superpowers/

@@ -38,7 +38,7 @@ class AlurLayarTest {
         r.waitForIdle(); Thread.sleep(600)
         alat.uiAutomation.executeShellCommand("screencap -p /data/local/tmp/layar/%02d-%s.png".format(nomor++, nama)).use { FileInputStream(it.fileDescriptor).readBytes() }
     }
-    private fun tunggu(teks: String) = r.waitUntilAtLeastOneExists(hasText(teks, substring = true), 30_000)
+    private fun tunggu(teks: String) = try { r.waitUntilAtLeastOneExists(hasText(teks, substring = true), 30_000) } catch (e: Throwable) { potret("GAGAL"); throw e }
     private fun ketuk(teks: String) { tunggu(teks); r.onAllNodesWithText(teks).onFirst().let { n -> runCatching { n.performScrollTo() }; n.performClick() } }
     private fun isi(label: String, teks: String) = r.onNode(hasText(label) and hasSetTextAction()).performTextInput(teks)
 

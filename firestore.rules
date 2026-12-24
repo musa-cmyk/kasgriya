@@ -1,6 +1,153 @@
 rules_version = '2';
+// Hak akses Kasgriya. Yang tidak disebut di sini ditolak.
+// Setiap perubahan wajib lolos firestore-tests, lalu ditempel ulang di Firebase Console > Firestore > Rules.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} { allow read, write: if false; }
+    function masuk() { return request.auth != null; }
+    function saya(uid) { return masuk() && request.auth.uid == uid; }
+    function sekarang(t) { return t == request.time; }
+    function teks(t, maks) { return t is string && t.size() > 0 && t.size() <= maks; }
+
+    function jalurAnggota(kid, uid) { return /databases/$(database)/documents/keluarga/$(kid)/anggota/$(uid); }
+    function peranSaya(kid) { return get(jalurAnggota(kid, request.auth.uid)).data.peran; }
+    function anggota(kid) { return masuk() && exists(jalurAnggota(kid, request.auth.uid)); }
+    function pengelola(kid) { return anggota(kid) && peranSaya(kid) in ['KEPALA', 'ISTRI']; }
+    function kepala(kid) { return anggota(kid) && peranSaya(kid) == 'KEPALA'; }
+
+    // Didaftarkan pemilik lewat Console. Tanpa ini, orang yang mengunduh APK tidak bisa membuat keluarga.
+    match /izin/{uid} {
+      allow get: if saya(uid);
+    }
+
+    // Hanya penunjuk ke keluarga; tidak memberi akses apa pun.
+    match /pengguna/{uid} {
+      allow get: if saya(uid);
+      allow create, update: if saya(uid)
+        && request.resource.data.keys().hasOnly(['nama', 'keluargaId'])
+        && teks(request.resource.data.nama, 60)
+        && (request.resource.data.get('keluargaId', null) == null || teks(request.resource.data.keluargaId, 64));
+    }
+
+    match /undangan/{kode} {
+      allow get: if masuk();
+      allow create: if kode.matches('^[A-HJKMNP-Z2-9]{8}$')
+        && kepala(request.resource.data.keluargaId)
+        && request.resource.data.keys().hasOnly(['keluargaId', 'dibuatOleh', 'dibuat'])
+        && request.resource.data.dibuatOleh == request.auth.uid
+        && sekarang(request.resource.data.dibuat);
+      allow delete: if masuk() && kepala(resource.data.keluargaId);
+    }
+
+    match /keluarga/{kid} {
+      function kepalaBaru() {
+        return getAfter(/databases/$(database)/documents/keluarga/$(kid)).data.kepalaUid == request.auth.uid
+          && !exists(/databases/$(database)/documents/keluarga/$(kid));
+      }
+      allow get: if pengelola(kid);
+      allow create: if masuk()
+        && exists(/databases/$(database)/documents/izin/$(request.auth.uid))
+        && request.resource.data.keys().hasOnly(['nama', 'kepalaUid', 'dibuat'])
+        && teks(request.resource.data.nama, 60)
+        && request.resource.data.kepalaUid == request.auth.uid
+        && sekarang(request.resource.data.dibuat)
+        && getAfter(jalurAnggota(kid, request.auth.uid)).data.peran == 'KEPALA';
+      allow update: if kepala(kid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama'])
+        && teks(request.resource.data.nama, 60);
+
+      match /anggota/{uid} {
+        function sah(d) {
+          return d.keys().hasOnly(['nama', 'peran', 'bergabung']) && teks(d.nama, 60) && sekarang(d.bergabung);
+        }
+        allow get: if saya(uid) || pengelola(kid);
+        allow list: if pengelola(kid);
+        allow create: if masuk() && sah(request.resource.data) && (
+          (saya(uid) && request.resource.data.peran == 'KEPALA' && kepalaBaru())
+          || (uid != request.auth.uid && request.resource.data.peran in ['ISTRI', 'ANAK'] && kepala(kid)
+              && exists(/databases/$(database)/documents/keluarga/$(kid)/permohonan/$(uid))));
+        allow update: if (saya(uid) && teks(request.resource.data.nama, 60)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama']))
+          || (uid != request.auth.uid && kepala(kid) && request.resource.data.peran in ['ISTRI', 'ANAK']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['peran']));
+        allow delete: if masuk() && uid != request.auth.uid && kepala(kid);
+      }
+
+      match /permohonan/{uid} {
+        function undangan(kode) { return get(/databases/$(database)/documents/undangan/$(kode)).data; }
+        allow get: if saya(uid) || kepala(kid);
+        allow list: if kepala(kid);
+        allow create, update: if saya(uid)
+          && request.resource.data.keys().hasOnly(['nama', 'email', 'kode', 'diminta'])
+          && teks(request.resource.data.nama, 60)
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.kode.matches('^[A-HJKMNP-Z2-9]{8}$')
+          && sekarang(request.resource.data.diminta)
+          && undangan(request.resource.data.kode).keluargaId == kid
+          && request.time < undangan(request.resource.data.kode).dibuat + duration.value(24, 'h');
+        allow delete: if saya(uid) || kepala(kid);
+      }
+
+      match /dompet/{id} {
+        function sah(d) {
+          return d.keys().hasOnly(['nama', 'jenis', 'urutan']) && teks(d.nama, 30) && d.jenis in ['TUNAI', 'BANK'] && d.urutan is int;
+        }
+        allow read: if pengelola(kid);
+        allow create: if masuk() && sah(request.resource.data) && (kepalaBaru() || pengelola(kid));
+        allow update: if pengelola(kid) && sah(request.resource.data);
+      }
+
+      function adaDompet(id) { return exists(/databases/$(database)/documents/keluarga/$(kid)/dompet/$(id)); }
+      function isiSah(i) {
+        return i.keys().hasOnly(['jenis', 'nominal', 'dompetId', 'dompetTujuanId', 'kategori', 'catatan', 'tanggal', 'dihapus'])
+          && i.nominal is int && i.nominal > 0 && i.nominal <= 999999999999
+          && i.catatan is string && i.catatan.size() <= 200
+          && i.tanggal is string && i.tanggal.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && i.dihapus is bool
+          && teks(i.dompetId, 64) && adaDompet(i.dompetId)
+          && ((i.jenis in ['MASUK', 'KELUAR'] && teks(i.kategori, 40) && i.dompetTujuanId == null)
+            || (i.jenis == 'PINDAH' && i.kategori == null && teks(i.dompetTujuanId, 64) && i.dompetTujuanId != i.dompetId && adaDompet(i.dompetTujuanId))
+            || (i.jenis in ['SALDO_AWAL', 'SESUAI_TAMBAH', 'SESUAI_KURANG'] && i.kategori == null && i.dompetTujuanId == null));
+      }
+
+      // Transaksi dan riwayatnya harus ditulis bersama dalam satu batch. Keduanya saling memeriksa.
+      match /transaksi/{tid} {
+        function riwayatBaru(d) {
+          let r = /databases/$(database)/documents/keluarga/$(kid)/riwayat/$(d.riwayatId);
+          return teks(d.riwayatId, 64) && !exists(r) && getAfter(r).data.transaksiId == tid;
+        }
+        function sah(d) {
+          return d.keys().hasOnly(['isi', 'dibuatOleh', 'dibuat', 'diubahOleh', 'diubah', 'riwayatId'])
+            && d.diubahOleh == request.auth.uid && sekarang(d.diubah) && isiSah(d.isi) && riwayatBaru(d);
+        }
+        allow read: if pengelola(kid);
+        allow create: if pengelola(kid) && sah(request.resource.data)
+          && request.resource.data.dibuatOleh == request.auth.uid
+          && sekarang(request.resource.data.dibuat)
+          && request.resource.data.isi.dihapus == false;
+        allow update: if pengelola(kid) && sah(request.resource.data)
+          && request.resource.data.dibuatOleh == resource.data.dibuatOleh
+          && request.resource.data.dibuat == resource.data.dibuat;
+      }
+
+      match /riwayat/{rid} {
+        function jalurTransaksi(tid) { return /databases/$(database)/documents/keluarga/$(kid)/transaksi/$(tid); }
+        function cocok(d) {
+          let t = getAfter(jalurTransaksi(d.transaksiId)).data;
+          return t.riwayatId == rid && t.isi == d.sesudah;
+        }
+        function aksiSah(d) {
+          return (d.aksi == 'BUAT' && d.sebelum == null && !exists(jalurTransaksi(d.transaksiId)))
+            || (d.aksi in ['UBAH', 'PULIHKAN'] && d.sebelum is map && d.sesudah.dihapus == false && exists(jalurTransaksi(d.transaksiId)))
+            || (d.aksi == 'HAPUS' && d.sebelum is map && d.sesudah.dihapus == true && exists(jalurTransaksi(d.transaksiId)));
+        }
+        allow read: if pengelola(kid);
+        // `sebelum` tidak dicocokkan dengan server: perubahan offline membawa nilai yang dilihat HP saat itu.
+        allow create: if pengelola(kid)
+          && request.resource.data.keys().hasOnly(['transaksiId', 'aksi', 'sebelum', 'sesudah', 'oleh', 'waktu'])
+          && request.resource.data.oleh == request.auth.uid
+          && sekarang(request.resource.data.waktu)
+          && aksiSah(request.resource.data) && cocok(request.resource.data);
+      }
+    }
   }
 }

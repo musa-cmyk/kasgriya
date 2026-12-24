@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rumah dengan celah koin di dindingnya. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,29L79,50L75,55L73,53.3V75a3,3 0,0 1,-3 3H38a3,3 0,0 1,-3 -3V53.3L33,55L29,50Z" />
+    <path
+        android:fillColor="#FFC6F432"
+        android:pathData="M54,54a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z" />
+    <path
+        android:fillColor="#FF14213D"
+        android:pathData="M52.5,58h3v10h-3z" />
+</vector>

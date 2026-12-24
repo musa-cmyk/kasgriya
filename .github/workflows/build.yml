@@ -1,0 +1,102 @@
+name: Build Kasgriya (Android)
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Uji dan APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pastikan kode tidak memuat rahasia
+        run: |
+          bash scripts/uji-cek-rahasia.sh
+          bash scripts/cek-rahasia.sh .
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Siapkan kunci dan konfigurasi
+        env:
+          KS: ${{ secrets.KASGRIYA_KEYSTORE_B64 }}
+          PW: ${{ secrets.KASGRIYA_KEY_PASS }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          kurang=""
+          [ -z "$KS" ] && kurang="$kurang KASGRIYA_KEYSTORE_B64"
+          [ -z "$PW" ] && kurang="$kurang KASGRIYA_KEY_PASS"
+          [ -z "$GS" ] && kurang="$kurang GOOGLE_SERVICES_JSON"
+          if [ -n "$kurang" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "::error::Secret belum diisi:$kurang"; exit 1
+          fi
+          [ -n "$kurang" ] && echo "::warning::Secret belum diisi:$kurang. APK ini hanya untuk percobaan."
+          if [ -n "$KS" ]; then
+            printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/kasgriya.p12"
+            echo "KASGRIYA_KEYSTORE=$RUNNER_TEMP/kasgriya.p12" >> "$GITHUB_ENV"
+          fi
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            printf '%s' "$GS" > android/app/google-services.json
+            jq -e '[.client[].client_info.android_client_info.package_name] | index("com.musacmyk.kasgriya") != null' android/app/google-services.json > /dev/null \
+              || { echo "::error::GOOGLE_SERVICES_JSON bukan untuk com.musacmyk.kasgriya"; exit 1; }
+          else
+            bash scripts/konfigurasi-tiruan.sh
+          fi
+
+      - name: Uji dan build
+        working-directory: android
+        env:
+          KASGRIYA_KEY_PASS: ${{ secrets.KASGRIYA_KEY_PASS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace -PbuildNumber=${{ github.run_number }}
+
+      - name: Periksa isi dan tanda tangan APK
+        run: |
+          mkdir -p out "$RUNNER_TEMP/isi"
+          cp android/app/build/outputs/apk/release/app-release.apk out/Kasgriya-uji-${{ github.run_number }}.apk
+          unzip -q out/*.apk -d "$RUNNER_TEMP/isi"
+          bash scripts/cek-rahasia.sh --apk "$RUNNER_TEMP/isi"
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs out/*.apk | grep -iE 'DN|SHA-1'
+
+      - name: Ringkasan uji
+        if: always()
+        run: python3 scripts/ringkas-uji.py android/app/build/test-results
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+
+  prarilis:
+    name: Terbitkan pra-rilis uji
+    needs: android
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: out
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: uji-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Kasgriya uji ${{ github.run_number }}
+          prerelease: true
+          files: out/*
+          body: |
+            Versi uji. Belum ada ekspor: tetap simpan catatan keuangan lama sampai Tahap 4 selesai.

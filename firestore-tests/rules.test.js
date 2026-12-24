@@ -127,6 +127,18 @@ describe("orang luar dan undangan", () => {
     await assertFails(setDoc(doc(db("ayah"), `${K}/anggota/siapa`), { nama: "Tanpa permohonan", peran: "ISTRI", bergabung: serverTimestamp() }));
   });
 
+  it("pemohon kedua dengan kode yang sama tetap bisa disetujui", async () => {
+    await mohon("tamu", KODE);
+    await mohon("tamu2", KODE);
+    for (const uid of ["tamu", "tamu2"]) {
+      const d = db("ayah"), b = writeBatch(d);
+      b.set(doc(d, `${K}/anggota/${uid}`), { nama: "Tamu", peran: "ISTRI", bergabung: serverTimestamp() });
+      b.delete(doc(d, `${K}/permohonan/${uid}`));
+      b.delete(doc(d, `undangan/${KODE}`));
+      await assertSucceeds(b.commit());
+    }
+  });
+
   it("kepala tidak bisa mengeluarkan dirinya atau membuat kepala kedua", async () => {
     await assertFails(deleteDoc(doc(db("ayah"), `${K}/anggota/ayah`)));
     await assertFails(updateDoc(doc(db("ayah"), `${K}/anggota/ibu`), { peran: "KEPALA" }));

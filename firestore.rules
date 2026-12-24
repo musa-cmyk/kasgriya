@@ -35,7 +35,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['keluargaId', 'dibuatOleh', 'dibuat'])
         && request.resource.data.dibuatOleh == request.auth.uid
         && sekarang(request.resource.data.dibuat);
-      allow delete: if masuk() && kepala(resource.data.keluargaId);
+      allow delete: if masuk() && (resource == null || kepala(resource.data.keluargaId));
     }
 
     match /keluarga/{kid} {

@@ -3,6 +3,7 @@ package com.musacmyk.kasgriya.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -15,8 +16,14 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SnapshotListenOptions
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.Transaction
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -46,12 +53,33 @@ class Layanan(ctx: Context, private val app: FirebaseApp = FirebaseApp.getInstan
             .setLocalCacheSettings(PersistentCacheSettings.newBuilder().setSizeBytes(FirebaseFirestoreSettings.CACHE_SIZE_UNLIMITED).build()).build()
     }
 
-    /** Menyelesaikan pembersihan yang terputus, misalnya aplikasi ditutup paksa saat keluar akun. */
-    suspend fun siapkan() { if (simpanan.getBoolean(PERLU_BERSIH, false)) bersihkan() }
+    private val lingkup = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Menyelesaikan pekerjaan walaupun layar yang memintanya sudah tertutup. */
+    suspend fun <T> tuntas(kerja: suspend () -> T): T = lingkup.async { kerja() }.await()
+
+    /** Ditulis langsung ke server tanpa salinan lebih dulu di HP: gagal saat offline, tidak mengantre diam-diam. */
+    suspend fun langsung(isi: Transaction.() -> Unit) { db.runTransaction { it.isi(); null }.await() }
+
+    /**
+     * Dipanggil sebelum membaca data milik [uid]. Menunggu pembersihan yang sedang berjalan, menyelesaikan yang terputus,
+     * dan menghapus sisa akun lain (misalnya sesi dicabut server sehingga keluar tanpa lewat tombol).
+     */
+    suspend fun siapkan(uid: String) = gembok.withLock {
+        val pemilik = simpanan.getString(PEMILIK, null)
+        while (simpanan.getBoolean(PERLU_BERSIH, false) || (pemilik != null && pemilik != uid && simpanan.contains(PEMILIK))) {
+            try { hapusSemua() } catch (e: FirebaseException) { delay(2_000) }
+        }
+        simpanan.edit().putString(PEMILIK, uid).apply()
+    }
+
+    fun tandaiBersih() { simpanan.edit().putBoolean(PERLU_BERSIH, true).commit() }
 
     /** Menghapus semua data keluarga dari HP ini. Data di server tidak berubah. */
-    suspend fun bersihkan() = gembok.withLock {
-        simpanan.edit().putBoolean(PERLU_BERSIH, true).commit()
+    suspend fun bersihkan() { tandaiBersih(); gembok.withLock { if (simpanan.getBoolean(PERLU_BERSIH, false)) hapusSemua() } }
+
+    private suspend fun hapusSemua() {
+        tandaiBersih()
         db.terminate().await()
         db.clearPersistence().await()
         kotak.kosongkan()
@@ -59,7 +87,7 @@ class Layanan(ctx: Context, private val app: FirebaseApp = FirebaseApp.getInstan
         db = buka()
     }
 
-    private companion object { const val PERLU_BERSIH = "perluBersih" }
+    private companion object { const val PERLU_BERSIH = "perluBersih"; const val PEMILIK = "pemilik" }
 }
 
 class GalatPengguna(pesan: String) : Exception(pesan)
@@ -73,6 +101,10 @@ suspend fun <T> butuhServer(ditolak: String = "Kamu tidak punya izin untuk ini."
     Result.failure(e)
 } catch (e: TimeoutCancellationException) {
     Result.failure(GalatPengguna(BUTUH_INTERNET))
+} catch (e: CancellationException) {
+    throw e
+} catch (e: IllegalStateException) {
+    Result.failure(GalatPengguna("Sambungan sedang ditutup. Coba lagi."))
 } catch (e: FirebaseFirestoreException) {
     Result.failure(GalatPengguna(when (e.code) {
         FirebaseFirestoreException.Code.PERMISSION_DENIED -> ditolak

@@ -71,7 +71,7 @@ fun LayarMemuat() {
     LaunchedEffect(Unit) { delay(6_000); lama = true }
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         CircularProgressIndicator()
-        if (lama) TeksRedup("Menunggu internet untuk memeriksa akunmu.")
+        if (lama) TeksRedup("Menunggu internet untuk mengunduh data.")
     }
 }
 

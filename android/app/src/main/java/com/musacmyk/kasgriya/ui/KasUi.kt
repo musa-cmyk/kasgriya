@@ -41,6 +41,7 @@ data class DataKas(
     val kiriman: List<Kiriman>,
     val sinkron: Instant?,
     val peran: Peran,
+    val takTerbaca: Int,
 ) {
     val saldo = saldoPerDompet(semua)
     val namaDompet = dompet.associate { it.id to it.nama }
@@ -57,11 +58,14 @@ fun LayarKas(s: Status.Aktif, a: Aplikasi) {
     val semua by remember(kas) { kas.transaksi() }.collectAsStateWithLifecycle(null)
     val dompet by remember(kas) { kas.dompet() }.collectAsStateWithLifecycle(emptyList())
     val anggota by remember(kas) { a.keluarga.anggota() }.collectAsStateWithLifecycle(emptyList())
-    val kiriman by kas.kotak.collectAsStateWithLifecycle()
+    val kotak by kas.kotak.collectAsStateWithLifecycle()
+    val kiriman = kotak.filter { it.keluargaId == s.kid }
+    val lengkap by kas.lengkap.collectAsStateWithLifecycle()
+    val takTerbaca by kas.takTerbaca.collectAsStateWithLifecycle()
     val sinkron by kas.penanda.collectAsStateWithLifecycle()
     val daftar = semua
-    if (daftar == null || dompet.isEmpty()) return LayarMemuat()
-    IsiKas(DataKas(daftar, dompet, anggota, kiriman, sinkron, s.peran), kas, a)
+    if (daftar == null || dompet.isEmpty() || !lengkap) return LayarMemuat()
+    IsiKas(DataKas(daftar, dompet, anggota, kiriman, sinkron, s.peran, takTerbaca), kas, a)
 }
 
 @Composable

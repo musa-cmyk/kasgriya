@@ -30,6 +30,13 @@ import kotlinx.coroutines.tasks.await
 data class Dompet(val id: String, val nama: String, val jenis: String, val urutan: Int)
 data class Riwayat(val id: String, val aksi: String, val sebelum: IsiTransaksi?, val sesudah: IsiTransaksi, val oleh: String, val waktu: Instant?)
 
+/** Mengulang kiriman yang ditolak tanpa menggandakan transaksi: yang belum ada dibuat dengan ID yang sama, yang sudah ada diubah. */
+fun aksiUlang(k: Kiriman, sudahAda: Boolean): String? = when {
+    sudahAda -> if (k.aksi == "BUAT") "UBAH" else k.aksi
+    k.isi.dihapus -> null
+    else -> "BUAT"
+}
+
 interface Kas {
     fun buat(isi: IsiTransaksi): String
     fun ubah(lama: Transaksi, baru: IsiTransaksi)
@@ -52,6 +59,13 @@ class KasRepo(private val l: Layanan, private val kid: String, private val uid: 
     /** Waktu server dari perubahan terbaru yang sudah ada di HP. */
     val penanda: StateFlow<Instant?> = alirPenanda.asStateFlow()
     val kotak: StateFlow<List<Kiriman>> = l.kotak.isi
+    private val kunciLengkap = "lengkap-$kid-$uid"
+    private val alirLengkap = MutableStateFlow(l.simpanan.getBoolean(kunciLengkap, false))
+    /** false = HP baru yang belum selesai mengunduh; saldonya belum boleh ditampilkan. */
+    val lengkap: StateFlow<Boolean> = alirLengkap.asStateFlow()
+    private val alirTakTerbaca = MutableStateFlow(0)
+    /** Transaksi yang bentuknya tidak dikenali versi ini. Tidak ikut dihitung, jadi harus diberitahukan. */
+    val takTerbaca: StateFlow<Int> = alirTakTerbaca.asStateFlow()
     @Volatile var diterimaServer = 0
         private set
 
@@ -61,6 +75,7 @@ class KasRepo(private val l: Layanan, private val kid: String, private val uid: 
         lingkup.launch {
             (if (batas == null) koleksi else koleksi.whereGreaterThan("diubah", Timestamp(batas.epochSecond, batas.nano))).pantau().collect { s ->
                 if (s.metadata.isFromCache) return@collect
+                if (!alirLengkap.value) { l.simpanan.edit().putBoolean(kunciLengkap, true).apply(); alirLengkap.value = true }
                 diterimaServer = maxOf(diterimaServer, s.documents.size)
                 val baru = penandaBaru(penanda.value, false, s.documents.filterNot { it.metadata.hasPendingWrites() }.mapNotNull { it.waktu("diubah") })
                 if (baru != penanda.value) { l.simpanan.edit().putString(kunciPenanda, baru.toString()).apply(); alirPenanda.value = baru }
@@ -87,7 +102,7 @@ class KasRepo(private val l: Layanan, private val kid: String, private val uid: 
 
     suspend fun gantiNamaDompet(id: String, nama: String): Result<Unit> {
         if (nama.isBlank()) return Result.failure(GalatPengguna("Isi nama dompetnya dulu."))
-        return butuhServer { keluarga.collection("dompet").document(id).update("nama", nama.trim().take(30)).await(); Unit }
+        return butuhServer { l.langsung { update(keluarga.collection("dompet").document(id), "nama", nama.trim().take(30)) } }
     }
 
     fun transaksi(): Flow<List<Transaksi>> = koleksi.pantau(
@@ -95,7 +110,7 @@ class KasRepo(private val l: Layanan, private val kid: String, private val uid: 
     ).map { s ->
         s.documents.mapNotNull { d ->
             d.isi("isi")?.let { Transaksi(d.id, it, d.getString("dibuatOleh").orEmpty(), d.getString("diubahOleh").orEmpty(), d.waktu("dibuat"), d.waktu("diubah"), !d.metadata.hasPendingWrites(), d.getString("riwayatId").orEmpty()) }
-        }.sortedWith(compareByDescending<Transaksi> { it.isi.tanggal }.thenByDescending { it.dibuat })
+        }.also { alirTakTerbaca.value = s.documents.size - it.size }.sortedWith(compareByDescending<Transaksi> { it.isi.tanggal }.thenByDescending { it.dibuat })
     }.distinctUntilChanged()
 
     fun riwayat(transaksiId: String): Flow<List<Riwayat>> = keluarga.collection("riwayat").whereEqualTo("transaksiId", transaksiId).pantau().map { s ->
@@ -110,7 +125,7 @@ class KasRepo(private val l: Layanan, private val kid: String, private val uid: 
     /** Dari daftar "Tidak terkirim": ulangi perubahannya, atau catat baru jika transaksinya memang tidak pernah sampai. */
     fun cobaLagi(k: Kiriman, semua: List<Transaksi>) {
         val ada = semua.find { it.id == k.transaksiId }
-        if (ada != null) tulis(ada.id, k.aksi, ada.isi, k.isi) else if (!k.isi.dihapus) buat(k.isi)
+        aksiUlang(k, ada != null)?.let { tulis(k.transaksiId, it, ada?.isi, k.isi) }
         l.kotak.hapus(k.riwayatId)
     }
 

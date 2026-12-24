@@ -127,6 +127,16 @@ class KasDuaHpTest {
         }
     }
 
+    @Test fun hp_baru_tidak_menampilkan_saldo_sebelum_selesai_mengunduh() = runBlocking {
+        ayah.kas.buat(belanja(5_000)); ibu.tunggu { it.size == 1 }
+        val baru = Hp(ctx, "hpbaru", acak)
+        baru.layanan.auth.signInWithEmailAndPassword("ibu-$acak@contoh.test", "rahasia-123").await()
+        val s = baru.aktif(); baru.offline(); baru.kas = KasRepo(baru.layanan, s.kid, s.uid)
+        assertEquals(0, baru.tunggu { true }.size); assertEquals(false, baru.kas.lengkap.value)
+        baru.online(); withTimeout(20_000) { baru.kas.lengkap.first { it } }
+        assertEquals(1, baru.tunggu { it.isNotEmpty() }.size); baru.kas.tutup()
+    }
+
     @Test fun ganti_akun_membersihkan_data() = runBlocking {
         ayah.kas.buat(belanja(5_000)); ibu.tunggu { it.size == 1 }
         ibu.kas.tutup(); ibu.akun.keluar()

@@ -52,6 +52,7 @@ fun BerandaUi(d: DataKas, buka: (Layar) -> Unit) = Column {
                 }
             }
         }
+        if (d.takTerbaca > 0) item { TeksGalat("${d.takTerbaca} catatan tidak bisa dibaca dan belum dihitung. Perbarui aplikasinya.") }
         item {
             Column {
                 TeksRedup("Uang keluarga sekarang")

@@ -61,7 +61,7 @@ fun RiwayatUi(d: DataKas, buka: (Layar) -> Unit, kembali: () -> Unit) = Column {
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
         if (hasil.isEmpty()) item { TeksRedup("Tidak ada yang cocok.", Modifier.padding(top = 24.dp)) }
         hasil.groupBy { it.isi.tanggal }.forEach { (hari, isi) ->
-            item(hari.toString()) { Text(namaHari(hari, kini), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall) }
+            item("hari-$hari") { Text(namaHari(hari, kini), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall) }
             items(isi, { it.id }) { BarisTransaksi(it, d, null) { buka(Layar.Detail(it.id)) } }
         }
     }

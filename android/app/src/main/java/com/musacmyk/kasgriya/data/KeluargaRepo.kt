@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -78,10 +80,11 @@ class KeluargaRepo(private val l: Layanan) {
     }
 
     val status: Flow<Status> = combine(akun, muatUlang) { a, _ -> a }.flatMapLatest { u ->
-        if (u == null) flowOf(Masukan(null)) else {
+        if (u == null) flowOf(Masukan(null)) else flow {
+            l.siapkan(u)
             val izin = l.db.collection("izin").document(u).pantau().map { ada(it) }.awalKosong()
             // Kid yang sudah diketahui tidak dibaca ulang saat sinyal naik-turun; kalau dibaca ulang, layar terbangun lagi dan isian hilang.
-            pengguna(u).pantau().map { d -> d.getString("keluargaId").let { Bacaan(it, it != null || !d.metadata.isFromCache) } }.distinctUntilChanged().flatMapLatest { p ->
+            emitAll(pengguna(u).pantau().map { d -> d.getString("keluargaId").let { Bacaan(it, it != null || !d.metadata.isFromCache) } }.distinctUntilChanged().flatMapLatest { p ->
                 val kid = p.nilai
                 if (kid == null) izin.map { Masukan(u, p, izin = it) } else combine(
                     keluarga(kid).collection("anggota").document(u).pantau().map { d ->
@@ -90,11 +93,10 @@ class KeluargaRepo(private val l: Layanan) {
                     }.awalKosong(),
                     keluarga(kid).collection("permohonan").document(u).pantau().map { ada(it) }.awalKosong(), izin,
                 ) { a, m, i -> Masukan(u, p, a, m, i, l.simpanan.getString(PERNAH_AKTIF, null)) }
-            }
+            })
         }
     }.map { tentukanStatus(it) }.distinctUntilChanged()
         .onEach { if (it is Status.Aktif) l.simpanan.edit().putString(PERNAH_AKTIF, it.kid).apply() }
-        .onStart { l.siapkan() }
 
     private fun <T> Flow<T>.awalKosong(): Flow<T?> = map<T, T?> { it }.onStart { emit(null) }
     private fun ada(s: DocumentSnapshot) = Bacaan(s.exists(), !s.metadata.isFromCache)
@@ -105,19 +107,20 @@ class KeluargaRepo(private val l: Layanan) {
         return butuhServer("Akunmu belum didaftarkan untuk membuat keluarga.") {
             if (!l.db.collection("izin").document(uid).dariServer().exists()) throw GalatPengguna("Akunmu belum didaftarkan untuk membuat keluarga.")
             val k = l.db.collection("keluarga").document()
-            l.db.batch()
-                .set(k, mapOf("nama" to namaKeluarga.trim().take(60), "kepalaUid" to uid, "dibuat" to FieldValue.serverTimestamp()))
-                .set(k.collection("anggota").document(uid), mapOf("nama" to nama, "peran" to Peran.KEPALA.name, "bergabung" to FieldValue.serverTimestamp()))
-                .set(k.collection("dompet").document("tunai"), mapOf("nama" to "Tunai", "jenis" to "TUNAI", "urutan" to 0))
-                .set(k.collection("dompet").document("bank"), mapOf("nama" to "Bank", "jenis" to "BANK", "urutan" to 1))
-                .set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to k.id))
-                .commit().await(); Unit
+            l.langsung {
+                set(k, mapOf("nama" to namaKeluarga.trim().take(60), "kepalaUid" to uid, "dibuat" to FieldValue.serverTimestamp()))
+                set(k.collection("anggota").document(uid), mapOf("nama" to nama, "peran" to Peran.KEPALA.name, "bergabung" to FieldValue.serverTimestamp()))
+                set(k.collection("dompet").document("tunai"), mapOf("nama" to "Tunai", "jenis" to "TUNAI", "urutan" to 0))
+                set(k.collection("dompet").document("bank"), mapOf("nama" to "Bank", "jenis" to "BANK", "urutan" to 1))
+                set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to k.id))
+            }
         }
     }
 
     suspend fun buatKode(): Result<String> = butuhServer("Hanya kepala keluarga yang bisa mengundang.") {
         val kode = buatKodeAcak(SecureRandom())
-        l.db.collection("undangan").document(kode).set(mapOf("keluargaId" to kid(), "dibuatOleh" to uid, "dibuat" to FieldValue.serverTimestamp())).await()
+        val k = kid()
+        l.langsung { set(l.db.collection("undangan").document(kode), mapOf("keluargaId" to k, "dibuatOleh" to uid, "dibuat" to FieldValue.serverTimestamp())) }
         kode
     }
 
@@ -125,14 +128,15 @@ class KeluargaRepo(private val l: Layanan) {
         val kode = rapikanKode(teks)
         if (kode.length != 8) throw GalatPengguna("Kodenya terdiri dari 8 huruf dan angka.")
         val kid = l.db.collection("undangan").document(kode).dariServer().getString("keluargaId") ?: throw GalatPengguna("Kode tidak ditemukan atau sudah dipakai.")
-        l.db.batch()
-            .set(keluarga(kid).collection("permohonan").document(uid), mapOf("nama" to nama, "email" to l.auth.currentUser?.email, "kode" to kode, "diminta" to FieldValue.serverTimestamp()))
-            .set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to kid))
-            .commit().await(); Unit
+        l.langsung {
+            set(keluarga(kid).collection("permohonan").document(uid), mapOf("nama" to nama, "email" to l.auth.currentUser?.email, "kode" to kode, "diminta" to FieldValue.serverTimestamp()))
+            set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to kid))
+        }
     }
 
     suspend fun batalkanPermohonan(): Result<Unit> = butuhServer {
-        l.db.batch().delete(keluarga(kid()).collection("permohonan").document(uid)).set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to null)).commit().await(); Unit
+        val k = kid()
+        l.langsung { delete(keluarga(k).collection("permohonan").document(uid)); set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to null)) }
     }
 
     private fun koleksi(nama: String) = pengguna(uid).pantau().map { it.getString("keluargaId") }.distinctUntilChanged()
@@ -148,21 +152,20 @@ class KeluargaRepo(private val l: Layanan) {
 
     suspend fun setujui(p: Permohonan): Result<Unit> = butuhServer("Permohonan ini sudah tidak berlaku.") {
         val k = keluarga(kid())
-        l.db.batch()
-            .set(k.collection("anggota").document(p.uid), mapOf("nama" to p.nama.take(60), "peran" to Peran.ISTRI.name, "bergabung" to FieldValue.serverTimestamp()))
-            .delete(k.collection("permohonan").document(p.uid))
-            .delete(l.db.collection("undangan").document(p.kode))
-            .commit().await(); Unit
+        l.langsung {
+            set(k.collection("anggota").document(p.uid), mapOf("nama" to p.nama.take(60), "peran" to Peran.ISTRI.name, "bergabung" to FieldValue.serverTimestamp()))
+            delete(k.collection("permohonan").document(p.uid))
+            delete(l.db.collection("undangan").document(p.kode))
+        }
     }
 
-    suspend fun tolak(p: Permohonan): Result<Unit> = butuhServer { keluarga(kid()).collection("permohonan").document(p.uid).delete().await(); Unit }
+    suspend fun tolak(p: Permohonan): Result<Unit> = butuhServer { val k = keluarga(kid()); l.langsung { delete(k.collection("permohonan").document(p.uid)) } }
 
-    suspend fun keluarkan(uid: String): Result<Unit> = butuhServer { keluarga(kid()).collection("anggota").document(uid).delete().await(); Unit }
+    suspend fun keluarkan(uid: String): Result<Unit> = butuhServer { val k = keluarga(kid()); l.langsung { delete(k.collection("anggota").document(uid)) } }
 
     /** Setelah dikeluarkan: hapus data keluarga dari HP, akun tetap masuk. */
-    suspend fun lepaskan(): Result<Unit> = butuhServer {
-        pengguna(uid).set(mapOf("nama" to nama, "keluargaId" to null)).await()
-        l.bersihkan(); muatUlang.value++
+    suspend fun lepaskan(): Result<Unit> = l.tuntas {
+        butuhServer { l.langsung { set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to null)) } }.onSuccess { l.bersihkan(); muatUlang.value++ }
     }
 
     private companion object { const val PERNAH_AKTIF = "pernahAktif" }

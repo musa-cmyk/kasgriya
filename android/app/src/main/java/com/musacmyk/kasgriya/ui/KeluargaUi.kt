@@ -23,12 +23,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musacmyk.kasgriya.data.Anggota
 import com.musacmyk.kasgriya.data.KeluargaRepo
 import com.musacmyk.kasgriya.data.Peran
+import kotlinx.coroutines.flow.flowOf
 
 @Composable
 fun KeluargaUi(d: DataKas, keluarga: KeluargaRepo, uid: String, kembali: () -> Unit) {
     val ctx = LocalContext.current
     val kepala = d.peran == Peran.KEPALA
-    val permohonan by remember(kepala) { keluarga.permohonan() }.collectAsStateWithLifecycle(emptyList())
+    val permohonan by remember(kepala) { if (kepala) keluarga.permohonan() else flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     var kode by remember { mutableStateOf<String?>(null) }
     var keluarkan by remember { mutableStateOf<Anggota?>(null) }
     val t = ingatTindakan()
@@ -36,7 +37,7 @@ fun KeluargaUi(d: DataKas, keluarga: KeluargaRepo, uid: String, kembali: () -> U
         if (kepala) permohonan.forEach { p ->
             Kartu(Modifier.fillMaxWidth()) {
                 Text("${p.nama} ingin bergabung", style = MaterialTheme.typography.titleMedium)
-                TeksRedup("${p.email}\nPastikan ini email istrimu. Setelah disetujui, semua kas keluarga terlihat olehnya.")
+                TeksRedup("${p.email}\nTanyakan langsung apakah dia yang baru mendaftar. Setelah disetujui, semua kas keluarga terlihat olehnya.")
                 Row {
                     TombolTeks("Setujui sebagai istri", Icons.Outlined.Check, aktif = !t.berjalan) { t.jalankan({ keluarga.setujui(p) }) { kode = null } }
                     TombolTeks("Tolak", Icons.Outlined.Close, aktif = !t.berjalan) { t.jalankan({ keluarga.tolak(p) }) }

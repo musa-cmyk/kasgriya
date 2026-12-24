@@ -37,4 +37,11 @@ class KotakKeluarTest {
         assertTrue(KotakKeluar(berkas).isi.value.isEmpty())
         assertEquals("{rusak", File(folder.root, "kotak.json.rusak").readText())
     }
+
+    @Test fun mengulang_tidak_menggandakan() {
+        assertEquals("BUAT", aksiUlang(kiriman("r").copy(aksi = "UBAH"), sudahAda = false))
+        assertEquals("UBAH", aksiUlang(kiriman("r"), sudahAda = true))
+        assertEquals("HAPUS", aksiUlang(kiriman("r").copy(aksi = "HAPUS", isi = isi.copy(dihapus = true)), sudahAda = true))
+        assertEquals(null, aksiUlang(kiriman("r").copy(aksi = "HAPUS", isi = isi.copy(dihapus = true)), sudahAda = false))
+    }
 }

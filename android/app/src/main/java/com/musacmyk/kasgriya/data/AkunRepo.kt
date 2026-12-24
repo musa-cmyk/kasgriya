@@ -44,7 +44,7 @@ class AkunRepo(private val l: Layanan) {
     }
 
     /** Data keluarga dihapus dari HP supaya tidak terlihat akun berikutnya. */
-    suspend fun keluar() { l.auth.signOut(); l.bersihkan() }
+    suspend fun keluar() = l.tuntas { l.tandaiBersih(); l.auth.signOut(); l.bersihkan() }
 
     private suspend fun coba(kerja: suspend () -> Any?): Result<Unit> = try {
         kerja(); Result.success(Unit)

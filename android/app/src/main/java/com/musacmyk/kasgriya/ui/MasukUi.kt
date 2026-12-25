@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +69,7 @@ fun LayarMemuat() {
     var lama by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(6_000); lama = true }
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        CircularProgressIndicator()
+        RumahMemuat()
         if (lama) TeksRedup("Menunggu internet untuk mengunduh data.")
     }
 }

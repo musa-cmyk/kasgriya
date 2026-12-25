@@ -1,5 +1,5 @@
 <resources>
     <style name="Theme.Kasgriya" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/bg_light</item>
+        <item name="android:windowBackground">@color/icon_bg</item>
     </style>
 </resources>

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 
 const val ATRIBUSI = "Dibuat oleh musa-cmyk · Ruang Digital"
+const val BYLINE = "by musa-cmyk"
 const val ALAMAT_REPO = "https://github.com/musa-cmyk/kasgriya"
 
 class Aplikasi : Application() {

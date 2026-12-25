@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -68,6 +69,8 @@ fun rapikanKode(teks: String): String = teks.uppercase().filter { it in 'A'..'Z'
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeluargaRepo(private val l: Layanan) {
     private val muatUlang = MutableStateFlow(0)
+    /** Selama data dihapus dari HP, layar "tidak lagi terhubung" ditahan supaya layar gabung tidak muncul lalu hilang lagi. */
+    @Volatile private var melepas = false
     private fun keluarga(kid: String) = l.db.collection("keluarga").document(kid)
     private fun pengguna(uid: String) = l.db.collection("pengguna").document(uid)
     private val uid get() = l.auth.currentUser?.uid ?: throw GalatPengguna("Kamu belum masuk.")
@@ -95,7 +98,7 @@ class KeluargaRepo(private val l: Layanan) {
                 ) { a, m, i -> Masukan(u, p, a, m, i, l.simpanan.getString(PERNAH_AKTIF, null)) }
             })
         }
-    }.map { tentukanStatus(it) }.distinctUntilChanged()
+    }.map { tentukanStatus(it) }.filterNot { melepas && it is Status.BelumGabung }.distinctUntilChanged()
         .onEach { if (it is Status.Aktif) l.simpanan.edit().putString(PERNAH_AKTIF, it.kid).apply() }
 
     private fun <T> Flow<T>.awalKosong(): Flow<T?> = map<T, T?> { it }.onStart { emit(null) }
@@ -165,7 +168,9 @@ class KeluargaRepo(private val l: Layanan) {
 
     /** Setelah dikeluarkan: hapus data keluarga dari HP, akun tetap masuk. */
     suspend fun lepaskan(): Result<Unit> = l.tuntas {
-        butuhServer { l.langsung { set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to null)) } }.onSuccess { l.bersihkan(); muatUlang.value++ }
+        melepas = true
+        try { butuhServer { l.langsung { set(pengguna(uid), mapOf("nama" to nama, "keluargaId" to null)) } }.onSuccess { l.bersihkan() } }
+        finally { melepas = false; muatUlang.value++ }
     }
 
     private companion object { const val PERNAH_AKTIF = "pernahAktif" }

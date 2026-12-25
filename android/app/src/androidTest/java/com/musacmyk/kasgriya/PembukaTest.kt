@@ -44,8 +44,8 @@ class PembukaTest {
         var t by mutableFloatStateOf(0f)
         r.setContent { KasgriyaTheme { AdeganPembuka(t) } }
         val alat = InstrumentationRegistry.getInstrumentation()
-        (0..20).forEach { n ->
-            r.runOnUiThread { t = n / 20f }; r.waitForIdle(); Thread.sleep(150)
+        (0..44).forEach { n ->
+            r.runOnUiThread { t = n / 44f }; r.waitForIdle(); Thread.sleep(100)
             alat.uiAutomation.executeShellCommand("screencap -p /data/local/tmp/layar/pembuka-%02d.png".format(n)).use { FileInputStream(it.fileDescriptor).readBytes() }
         }
     }

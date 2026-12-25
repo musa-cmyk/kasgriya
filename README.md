@@ -2,6 +2,18 @@
 
 Pencatat kas keluarga untuk Android. Suami dan istri mencatat dari HP masing-masing, saldonya satu, dan tetap jalan saat offline.
 
+<p align="center">
+  <img src="docs/gambar/pembuka.webp" width="230" alt="Animasi pembuka: dua koin masuk ke satu rumah, lalu muncul nama Kasgriya">
+  <img src="docs/gambar/beranda.webp" width="230" alt="Beranda: total uang keluarga, saldo dompet, dan catatan terakhir">
+  <img src="docs/gambar/catat.webp" width="230" alt="Mencatat pengeluaran: jumlah, kategori, lalu Simpan">
+</p>
+<p align="center">
+  <img src="docs/gambar/riwayat.webp" width="230" alt="Riwayat catatan dengan pencarian dan saringan">
+  <img src="docs/gambar/jejak.webp" width="230" alt="Jejak perubahan: siapa mengubah apa dan kapan">
+</p>
+
+Gambar diambil dari aplikasi yang berjalan di emulator, dengan data contoh.
+
 **Status:** Tahap 1, versi uji. Belum ada ekspor, jadi tetap simpan catatan keuangan lama.
 
 Aplikasi ini hanya mencatat. Ia tidak terhubung ke bank dan tidak memindahkan uang.
